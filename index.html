@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AlgoSort UI</title>
+<style>
+body {
+  font-family: system-ui, sans-serif;
+  background: #111;
+  color: #eee;
+  margin: 0;
+}
+header {
+  padding: 1rem;
+  background: #1c1c1c;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+header h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+button {
+  background: #333;
+  color: #eee;
+  border: none;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+  border-radius: 4px;
+  margin-left: 0.3rem;
+}
+button:hover {
+  background: #555;
+}
+#app {
+  padding: 1rem;
+}
+.item {
+  padding: 0.3rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.item:hover {
+  background: #222;
+}
+pre {
+  background: #000;
+  padding: 1rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  max-height: 400px;
+}
+img {
+  max-width: 100%;
+  max-height: 400px;
+}
+.folder-name {
+  font-weight: bold;
+  margin-bottom: 0.5rem;
+}
+.controls {
+  margin-bottom: 1rem;
+}
+</style>
+</head>
+
+<body>
+<header>
+  <h1>AlgoSort</h1>
+
+  <button onclick="sortFolder()">Sort Folder</button>
+  <button onclick="logout()">Logout</button>
+</header>
+
+<div id="app"></div>
+
+<script>
+const API = "";
+let token = localStorage.getItem("token");
+let currentPath = "";
+const app = document.getElementById("app");
+
+/* ---------- API HELPER WITH AUTO-REDIRECT ---------- */
+async function api(path, options={}) {
+  options.headers = options.headers || {};
+  if (token) {
+    options.headers["Authorization"] = token;
+  }
+
+  const res = await fetch(API + path, options);
+
+  // If token expired, automatically go to login
+  if (res.status === 401) {
+    logout(true); // redirect without alert
+    throw new Error("Unauthorized");
+  }
+
+  return res;
+}
+
+/* ---------- LOGOUT ---------- */
+function logout(redirect=true) {
+  token = null;
+  localStorage.removeItem("token");
+  if (redirect) showLogin();
+}
+
+/* ---------- LOGIN ---------- */
+function showLogin() {
+  app.innerHTML = `
+    <h2>Login</h2>
+    <input id="pw" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+  `;
+}
+
+async function login() {
+  const pw = document.getElementById("pw").value;
+  const res = await fetch("/login", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({password: pw})
+  });
+
+  if (!res.ok) return alert("Login failed");
+
+  const data = await res.json();
+  token = data.token;
+  localStorage.setItem("token", token);
+  loadFolder("");
+}
+
+/* ---------- FILE BROWSER ---------- */
+async function loadFolder(path) {
+  currentPath = path;
+
+  let res;
+  try {
+    res = await api(`/files?path=${encodeURIComponent(path)}`);
+  } catch { return; } // already redirected to login if token expired
+
+  if (!res.ok) return alert("Failed to load folder");
+
+  const data = await res.json();
+  app.innerHTML = `<div class="folder-name">/${path || ""}</div>`;
+
+  if (path) {
+    const up = path.split("/").slice(0,-1).join("/");
+    app.innerHTML += `<div class="item" onclick="loadFolder('${up}')">[..]</div>`;
+  }
+
+  data.items.forEach(item => {
+    if (item.type === "dir") {
+      app.innerHTML += `<div class="item" onclick="loadFolder('${path ? path + "/" : ""}${item.name}')">📁 ${item.name}</div>`;
+    } else {
+      app.innerHTML += `
+        <div class="item">
+          📄 ${item.name}
+          <span>
+            <button onclick="download('${path}/${item.name}')">⬇</button>
+            <button onclick="preview('${path}/${item.name}')">👁</button>
+          </span>
+        </div>`;
+    }
+  });
+
+  app.innerHTML += `<div id="preview"></div>`;
+}
+
+/* ---------- DOWNLOAD ---------- */
+function download(path) {
+  // Use api wrapper so 401 auto-redirects
+  api(`/download?path=${encodeURIComponent(path)}`)
+    .then(res => {
+      if (!res.ok) throw new Error("Download failed");
+      return res.blob();
+    })
+    .then(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = path.split("/").pop();
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    })
+    .catch(console.error);
+}
+
+/* ---------- PREVIEW ---------- */
+async function preview(path) {
+  const ext = path.split(".").pop().toLowerCase();
+  const box = document.getElementById("preview");
+
+  if (["png","jpg","jpeg","gif","webp"].includes(ext)) {
+    box.innerHTML = `<img src="/download?path=${encodeURIComponent(path)}">`;
+    return;
+  }
+
+  let res;
+  try {
+    res = await api(`/preview?path=${encodeURIComponent(path)}`);
+  } catch { return; }
+
+  if (!res.ok) {
+    box.innerHTML = "<em>Preview not supported</em>";
+    return;
+  }
+
+  const data = await res.json();
+  box.innerHTML = `<pre>${escapeHtml(data.content)}</pre>`;
+}
+
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, m => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;"
+  }[m]));
+}
+
+/* ---------- SORT ---------- */
+async function sortFolder() {
+  if(!confirm("Are you sure you want to sort the folder?")) return;
+
+  let res;
+  try {
+    res = await api("/sort", {method:"POST"});
+  } catch { return; }
+
+  if(!res.ok) return alert("Sorting failed");
+
+  alert("Sorting started!");
+  loadFolder(currentPath);
+}
+
+/* ---------- START ---------- */
+token ? loadFolder("") : showLogin();
+</script>
+</body>
+</html>
