@@ -47,11 +47,14 @@ def move_files(files, folder): #Moving files to the sort/ folder in the designat
     for i in files.keys():
         for j in files[i]:
             subfolder = os.path.join(sort_path, i)
-            if platfrm == "Linux":
-                name = j.split("/")
+            if platfrm == "Windows":
+                name = j.split("\ ")
+                name = list(filter(None, name))
                 name = name[len(name)-1]
             else:
-                return
+                name = j.split("/")
+                name = list(filter(None, name))
+                name = name[len(name)-1]
             pth = os.path.join(subfolder, name)
             os.rename(j, pth)
 
