@@ -2,11 +2,16 @@ import os, yaml
 import platform
 from pathlib import Path
 
+sort_path = None
+
 # Getting the folder to be sorted
-SETTINGS_FILE = "settings.yaml"
-with open(SETTINGS_FILE, "r") as f:
-    settings = yaml.safe_load(f)
-    BASE_PATH = settings["paths"]["sort_folder"]
+def update():
+    global sort_path
+    SETTINGS_FILE = "settings.yaml"
+    with open(SETTINGS_FILE, "r") as f:
+        settings = yaml.safe_load(f)
+        BASE_PATH = settings["paths"]["sort_folder"]
+        sort_path = os.path.join(BASE_PATH, SORT_DIR)
 
 # Variables for easier use
 platfrm = platform.system()
@@ -24,8 +29,6 @@ SUBFOLDERS = {
     "archives": ["zip", "rar", "7z", "tar", "gz"],
     "code": ["py", "js", "ts", "html", "css", "json", "yaml", "yml"]
 }
-
-sort_path = os.path.join(BASE_PATH, SORT_DIR)
 
 def find_ext(file): #Finding the extension using this
     spl = file.split(".")

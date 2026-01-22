@@ -129,6 +129,7 @@ def run(port, public, folder, passwd):
     #Set up the variables
     global PASSWORD_HASH
     algo.BASE_PATH = Path(folder).resolve()
+    algo.update()
     algo.sort()
     PASSWORD_HASH = passwd
     if public: #Run on 0.0.0.0 for hosting on the web
